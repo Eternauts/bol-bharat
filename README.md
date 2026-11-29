@@ -2,7 +2,7 @@
 
 File a Bengaluru civic complaint in under 90 seconds by voice, in Hindi, Hinglish, Kannada or English, without knowing which office, ward or category it belongs to, then track it.
 
-**Live demo:** _coming soon_
+**Live demo:** <https://bol-bharat-899504874864.asia-south1.run.app>
 
 ## Quick start
 
@@ -36,7 +36,7 @@ Everything the app says is spoken aloud (speechSynthesis) and shown in large tex
 
 ## Demo walkthrough
 
-These all work on the live link or on `localhost:8080`. Chrome on Android or desktop is best.
+These all work on the [live link](https://bol-bharat-899504874864.asia-south1.run.app) or on `localhost:8080`. Chrome on Android or desktop is best.
 
 **1. File a complaint (Anita, Hinglish).** Dictate or type *"Mere area me 4 din se paani nahi aa raha, Whitefield 5th Cross"*. One sentence is enough: the app reads back *"Maine likha: Whitefield 5th Cross, poori gali me 4 din se paani nahi. BWSSB ko bhejun?"*. Tap **Haan, bhejo** or say *haan / houdu / yes*. You get a green tick, an ID like `BB-2026-4517` read out digit by digit twice, and the formal English complaint (Subject, Location, Issue, Since, Request).
 

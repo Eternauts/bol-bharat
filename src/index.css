@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+/*
+  Accessibility floor: root is 20px, and the two smaller Tailwind sizes are
+  pinned to 1rem so nothing renders below 20px. Every colour pair used for
+  text was checked for at least 7:1 contrast.
+*/
+@theme {
+  --font-sans: "Noto Sans", "Noto Sans Devanagari", "Noto Sans Kannada", "Nirmala UI", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, monospace;
+
+  --text-xs: 1rem;
+  --text-sm: 1rem;
+
+  --color-paper: #fbf7ee;
+  --color-ink: #111111;
+  --color-ink-2: #2e2e2e;
+  --color-navy: #0b3d91;
+  --color-navy-dark: #072a66;
+  --color-go: #14532d;
+  --color-stop: #8f1d1d;
+  --color-alert: #990000;
+  --color-saffron: #ffb000;
+  --color-saffron-soft: #ffe9b0;
+  --color-leaf-soft: #ddf3e3;
+  --color-sky-soft: #e3ecfb;
+  --color-rose-soft: #fbe3e3;
+}
+
+html {
+  font-size: 20px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  line-height: 1.4;
+}
+
+/* One clearly visible focus ring for keyboard and switch users. */
+:focus-visible {
+  outline: 4px solid var(--color-saffron);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px var(--color-ink);
+}
+
+/* Components live in a layer so Tailwind utilities (bg-navy, ...) can override them. */
+@layer components {
+  .card {
+    background: #fff;
+    border: 3px solid var(--color-ink);
+    border-radius: 20px;
+    box-shadow: 4px 4px 0 var(--color-ink);
+  }
+
+  .press {
+    transition: transform 80ms ease, box-shadow 80ms ease;
+  }
+  .press:active {
+    transform: translate(3px, 3px);
+    box-shadow: 1px 1px 0 var(--color-ink);
+  }
+}
+
+@keyframes bb-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(255 176 0 / 0.75); }
+  70% { box-shadow: 0 0 0 28px rgb(255 176 0 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(255 176 0 / 0); }
+}
+.mic-live {
+  animation: bb-pulse 1.4s ease-out infinite;
+}
+
+@keyframes bb-bar {
+  0%, 100% { transform: scaleY(0.25); }
+  50% { transform: scaleY(1); }
+}
+.bar-idle {
+  animation: bb-bar 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mic-live, .bar-idle { animation: none; }
+  .press { transition: none; }
+}

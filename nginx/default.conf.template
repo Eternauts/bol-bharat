@@ -1,0 +1,29 @@
+server {
+    listen       ${PORT};
+    server_name  _;
+    root   /usr/share/nginx/html;
+    index  index.html;
+
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_min_length 256;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+
+    # The mic is used by this origin only (Web Speech fallback + noise meter).
+    add_header Permissions-Policy "microphone=(self)" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # Hashed build files never change.
+    location /assets/ {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    # SPA fallback: every other path serves index.html.
+    location / {
+        expires -1;
+        try_files $uri $uri/ /index.html;
+    }
+}

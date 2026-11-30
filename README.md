@@ -2,6 +2,14 @@
 
 File a Bengaluru civic complaint in under 90 seconds by voice, in Hindi, Hinglish, Kannada or English, without knowing which office, ward or category it belongs to, then track it.
 
+<p align="center">
+  <a href="public/bol_bharat_intro.mp4">
+    <img src="docs/bol_bharat_intro.gif" width="720" alt="10-second intro: Day 4 with no water in Whitefield. She speaks in Hinglish, Wispr Flow turns it into a clean complaint, and Bol Bharat sends it to BWSSB with reference number BB-2026-4712.">
+  </a>
+  <br>
+  <sub>10-second intro. <a href="public/bol_bharat_intro.mp4">Open the MP4</a>.</sub>
+</p>
+
 **Live demo:** <https://bol-bharat-899504874864.asia-south1.run.app>
 
 ## Quick start

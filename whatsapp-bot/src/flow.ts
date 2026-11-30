@@ -60,8 +60,12 @@ export interface Draft {
   transcript: string[]
 }
 
+export type Channel = 'whatsapp' | 'telegram'
+
 export interface Session {
   v: 2
+  /** Older WhatsApp sessions may lack this; they are WhatsApp. */
+  channel: Channel
   step: Step
   lang: ReplyLang
   draft: Draft
@@ -70,18 +74,22 @@ export interface Session {
   updatedAt: number
 }
 
-export interface Inbound {
+/** One incoming message from any channel. Adapters build this; the flow never sees Twilio or Telegram fields. */
+export interface ChannelMessage {
+  channel: Channel
+  /** Phone number (WhatsApp) or chat id (Telegram). State is kept per channel + userId. */
+  userId: string
   text: string
-  mediaCount?: number
-  mediaType?: string
   location?: { lat: number; lng: number }
+  /** A voice note. It is never downloaded. */
+  isVoice: boolean
 }
 
 export interface FlowContext {
   now: number
   /** Save the confirmed complaint. */
   file: (draft: Draft, lang: ReplyLang) => Complaint
-  /** This phone's latest complaint. */
+  /** This user's latest complaint. */
   latest: () => Complaint | null
 }
 
@@ -120,8 +128,8 @@ export function emptyDraft(): Draft {
   }
 }
 
-export function newSession(lang: ReplyLang = 'hinglish'): Session {
-  return { v: 2, step: 'start', lang, draft: emptyDraft(), retries: 0, updatedAt: 0 }
+export function newSession(lang: ReplyLang = 'hinglish', channel: Channel = 'whatsapp'): Session {
+  return { v: 2, channel, step: 'start', lang, draft: emptyDraft(), retries: 0, updatedAt: 0 }
 }
 
 export const department = (d: Draft): Dept => routeFor(d.issue_type, d.deptOverride)
@@ -236,7 +244,7 @@ function currentQuestion(s: Session): string {
     case 'start':
       return M.greet(s.lang)
     case 'location':
-      return M.askLocation(s.lang)
+      return M.askLocation(s.lang, s.channel)
     case 'area_confirm':
       return M.confirmArea(s.draft.candidate ?? '', s.lang)
     case 'duration':
@@ -267,7 +275,7 @@ function advance(s: Session): string {
   if (!hasPlace(d)) {
     d.asked.location = true
     s.step = 'location'
-    return M.askLocation(s.lang)
+    return M.askLocation(s.lang, s.channel)
   }
   if (d.durationDays === null && !d.asked.duration) {
     d.asked.duration = true
@@ -294,7 +302,7 @@ function startFix(s: Session, field: (typeof FIX_FIELDS)[number]): string {
   if (field === 'location') {
     clearPlace(d)
     s.step = 'location'
-    return M.askLocation(s.lang)
+    return M.askLocation(s.lang, s.channel)
   }
   if (field === 'issue') {
     s.step = 'fix_problem'
@@ -314,7 +322,7 @@ function statusReply(s: Session, ctx: FlowContext): string {
 function fileIt(s: Session, ctx: FlowContext): string {
   const c = ctx.file(s.draft, s.lang)
   const lang = s.lang
-  Object.assign(s, newSession(lang))
+  Object.assign(s, newSession(lang, s.channel))
   return M.filed(c.id, lang)
 }
 
@@ -325,14 +333,14 @@ function onLocation(s: Session, text: string): string {
     applyExtras(d, ex)
     return advance(s)
   }
-  if (isDontKnow(text)) return M.locationDontKnow(s.lang)
+  if (isDontKnow(text)) return M.locationDontKnow(s.lang, s.channel)
   // A locality we don't know: keep their words as the place.
   if (wordCount(text) >= 1 && answerYesNo(text) === null) {
     d.place_text = text.slice(0, 120)
     applyExtras(d, ex)
     return advance(s)
   }
-  return retry(s, M.askLocation(s.lang))
+  return retry(s, M.askLocation(s.lang, s.channel))
 }
 
 function onText(s: Session, text: string, ctx: FlowContext, fresh: boolean): string {
@@ -365,7 +373,7 @@ function onText(s: Session, text: string, ctx: FlowContext, fresh: boolean): str
       if (answer === 'no') {
         clearPlace(d)
         s.step = 'location'
-        return M.askLocation(s.lang)
+        return M.askLocation(s.lang, s.channel)
       }
       // They typed the place instead.
       return onLocation(s, text)
@@ -429,19 +437,19 @@ function onText(s: Session, text: string, ctx: FlowContext, fresh: boolean): str
 }
 
 /** Handle one incoming message and return the single reply to send. */
-export function respond(prev: Session | null, msg: Inbound, ctx: FlowContext): Turn {
+export function respond(prev: Session | null, msg: ChannelMessage, ctx: FlowContext): Turn {
   const fresh = !prev || prev.v !== 2 || ctx.now - prev.updatedAt > SESSION_TTL_MS
-  let s: Session = fresh ? newSession(prev?.lang) : structuredClone(prev)
+  let s: Session = fresh ? newSession(prev?.lang, msg.channel) : { ...structuredClone(prev), channel: msg.channel }
   const text = msg.text.trim()
   if (text) s.lang = replyLanguage(text, s.lang, s.step !== 'start')
 
   const reply = (() => {
     // A voice note: no speech-to-text yet, and the media is never downloaded.
-    if (msg.mediaCount && msg.mediaType?.startsWith('audio/')) return M.voiceNote(s.lang)
+    if (msg.isVoice) return M.voiceNote(s.lang)
 
     // Danger ends the conversation: 112 first, nothing else.
     if (text && detectEmergency(text)) {
-      s = newSession(s.lang)
+      s = newSession(s.lang, s.channel)
       return M.emergency(s.lang)
     }
 
@@ -458,7 +466,7 @@ export function respond(prev: Session | null, msg: Inbound, ctx: FlowContext): T
     if (!text) return s.step === 'start' ? (fresh ? M.greet(s.lang) : M.unknown(s.lang)) : retry(s, currentQuestion(s))
 
     if (isGreeting(text)) {
-      s = newSession(s.lang)
+      s = newSession(s.lang, s.channel)
       return M.greet(s.lang)
     }
 

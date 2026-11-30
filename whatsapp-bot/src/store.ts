@@ -23,6 +23,7 @@ const PROCESSED_TTL_MS = DAY
 
 export interface Complaint {
   id: string
+  /** Who filed it, as a channel + user key: whatsapp:+9198… or telegram:12345. */
   phone: string
   issue_type: IssueType
   otherIssues: IssueType[]
@@ -58,16 +59,20 @@ export function statusOf(c: Pick<Complaint, 'createdAt' | 'fixedAt'>, now: numbe
 }
 
 export interface Store {
-  getSession(phone: string): Session | null
-  saveSession(phone: string, session: Session): void
+  /** `user` is the channel + user key, e.g. whatsapp:+9198… or telegram:12345. */
+  getSession(user: string): Session | null
+  saveSession(user: string, session: Session): void
   /** Record a Twilio MessageSid. False if it was already handled (a retry). */
   markProcessed(messageSid: string, now: number): boolean
   /** Reserve one outgoing message. ok=false once `cap` (never above 80) is used up. */
   tryConsumeOutgoing(cap: number): { ok: boolean; sent: number }
   outgoingSent(): number
+  /** Add one to a named counter (no cap) and return the new value. */
+  bumpCounter(name: string): number
+  counter(name: string): number
   createComplaint(c: NewComplaint): Complaint
   getComplaint(id: string): Complaint | null
-  latestFor(phone: string): Complaint | null
+  latestFor(user: string): Complaint | null
   markFixed(id: string, now: number): void
   transaction<T>(fn: () => T): T
   close(): void
@@ -150,8 +155,8 @@ export function openStore(file: string): Store {
   }
 
   return {
-    getSession(phone) {
-      const row = q.getSession.get(phone)
+    getSession(user) {
+      const row = q.getSession.get(user)
       if (!row) return null
       try {
         return JSON.parse(row.data) as Session
@@ -160,8 +165,8 @@ export function openStore(file: string): Store {
       }
     },
 
-    saveSession(phone, session) {
-      q.saveSession.run(phone, JSON.stringify(session), session.updatedAt)
+    saveSession(user, session) {
+      q.saveSession.run(user, JSON.stringify(session), session.updatedAt)
     },
 
     markProcessed(messageSid, now) {
@@ -183,6 +188,16 @@ export function openStore(file: string): Store {
       return q.getCounter.get('outgoing')?.value ?? 0
     },
 
+    bumpCounter(name) {
+      const value = (q.getCounter.get(name)?.value ?? 0) + 1
+      q.setCounter.run(name, value)
+      return value
+    },
+
+    counter(name) {
+      return q.getCounter.get(name)?.value ?? 0
+    },
+
     createComplaint(c) {
       const id = newId(c.createdAt)
       const { phone, createdAt, ...rest } = c
@@ -195,8 +210,8 @@ export function openStore(file: string): Store {
       return row ? toComplaint(row) : null
     },
 
-    latestFor(phone) {
-      const row = q.latestFor.get(phone)
+    latestFor(user) {
+      const row = q.latestFor.get(user)
       return row ? toComplaint(row) : null
     },
 

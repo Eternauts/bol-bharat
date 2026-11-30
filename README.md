@@ -176,3 +176,39 @@ When the demo is over, stop the always-on instance:
 ```bash
 gcloud run services update bol-bharat-whatsapp --region REGION --min-instances 0
 ```
+
+## Telegram channel
+
+The same engine serves WhatsApp and Telegram. `whatsapp-bot/` has one conversation (`src/flow.ts`), and two thin adapters turn each platform's message into the same channel-neutral message: `POST /whatsapp` for Twilio and `POST /telegram` for the Telegram Bot API. Both give the same questions, read-back, `BB-2026-XXXX` numbers and `status` replies. State is kept separately per channel and user.
+
+**Why the demo uses Telegram.** Messaging real people on WhatsApp needs a WhatsApp sender approved by Meta, which takes business verification and time. The Twilio sandbox works, but only for phones that first send a `join` code. A Telegram bot works for anyone straight away, so the demo uses Telegram, and the WhatsApp path stays ready for when a sender is approved.
+
+**Try it.** Open [@BolBharat_Bot](https://t.me/BolBharat_Bot) in Telegram and tap **Start**. Describe the problem as you would to a neighbour. When the bot asks for the place, either type it or tap **📍 Location bhejiye** to share your location. Voice notes get a polite request to type instead (they are not downloaded), and `/start` begins again.
+
+**How it is wired.**
+
+- Telegram calls `POST /telegram` with the webhook secret in `X-Telegram-Bot-Api-Secret-Token`. Anything without the right secret gets a 403.
+- The bot replies with one `sendMessage` call per update, then answers Telegram with 200, even if the reply failed (failures are logged with the chat id masked).
+- Updates older than 2 minutes and repeated `update_id`s are ignored.
+- Telegram messages are free, so they do not count against the 80-reply WhatsApp cap.
+- State resets on redeploy, as for WhatsApp.
+
+**Set it up.** Create a bot with [@BotFather](https://t.me/BotFather) and pick any random webhook secret. Then:
+
+```bash
+# Store both in Secret Manager (values read from whatsapp-bot/.env, never typed on the command line)
+printf %s "$TELEGRAM_BOT_TOKEN"      | gcloud secrets create TELEGRAM_BOT_TOKEN --data-file=-
+printf %s "$TELEGRAM_WEBHOOK_SECRET" | gcloud secrets create TELEGRAM_WEBHOOK_SECRET --data-file=-
+
+gcloud run deploy bol-bharat-whatsapp --image REGION-docker.pkg.dev/PROJECT/bol-bharat/bol-bharat-whatsapp:TAG \
+  --region REGION --min-instances 1 --max-instances 1 \
+  --update-secrets TELEGRAM_BOT_TOKEN=TELEGRAM_BOT_TOKEN:latest,TELEGRAM_WEBHOOK_SECRET=TELEGRAM_WEBHOOK_SECRET:latest
+
+# Point Telegram at the service (only "message" updates)
+curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+  -d url=https://<service-url>/telegram -d secret_token="$TELEGRAM_WEBHOOK_SECRET" \
+  --data-urlencode 'allowed_updates=["message"]'
+curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getWebhookInfo"
+```
+
+Locally, put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` in `whatsapp-bot/.env`; `docker compose --profile whatsapp up` picks them up.

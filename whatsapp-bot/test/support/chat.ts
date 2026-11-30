@@ -1,5 +1,4 @@
-import type { Inbound } from '../../src/flow'
-import { handleInbound } from '../../src/server'
+import { handleInbound, type Inbound } from '../../src/server'
 import { openStore } from '../../src/store'
 
 export const RAJU = 'whatsapp:+919800000001'

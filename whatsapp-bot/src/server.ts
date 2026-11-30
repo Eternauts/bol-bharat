@@ -7,10 +7,10 @@
  */
 import express, { type Request, type Response } from 'express'
 import twilio from 'twilio'
-import { locationText, respond, type Draft, type FlowContext, type Inbound } from './flow'
+import { converse, type Outcome } from './engine'
 import { M, type ReplyLang } from './messages'
-import { routeFor } from './shared/data/routing'
-import { HARD_CAP, type Complaint, type Store } from './store'
+import { HARD_CAP, type Store } from './store'
+import { telegramRoute, type TelegramClient } from './telegram'
 
 export interface Config {
   port: number
@@ -24,6 +24,10 @@ export interface Config {
   /** Off only when NODE_ENV=test. */
   validateSignature: boolean
   maxOutgoing: number
+  /** Optional: the Telegram channel is off without it. */
+  telegramBotToken?: string | null
+  /** Telegram sends it back in X-Telegram-Bot-Api-Secret-Token on every update. */
+  telegramWebhookSecret?: string | null
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -38,6 +42,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicUrl: blank(env.PUBLIC_URL),
     validateSignature: env.NODE_ENV !== 'test',
     maxOutgoing: requested > 0 ? Math.min(requested, HARD_CAP) : HARD_CAP,
+    telegramBotToken: blank(env.TELEGRAM_BOT_TOKEN),
+    telegramWebhookSecret: blank(env.TELEGRAM_WEBHOOK_SECRET),
   }
 }
 
@@ -63,6 +69,14 @@ function twiml(reply: string | null): string {
   return r.toString()
 }
 
+/** A Twilio WhatsApp message, as the webhook fields the bot reads. */
+export interface Inbound {
+  text: string
+  mediaCount?: number
+  mediaType?: string
+  location?: { lat: number; lng: number }
+}
+
 /** The webhook fields the bot reads: Body, NumMedia, MediaContentType0, Latitude, Longitude. */
 function inboundFrom(p: Record<string, string | undefined>): Inbound {
   const lat = Number.parseFloat(p.Latitude ?? '')
@@ -75,37 +89,12 @@ function inboundFrom(p: Record<string, string | undefined>): Inbound {
   }
 }
 
-/** Save a confirmed draft as a complaint. */
-export function fileComplaint(store: Store, phone: string, d: Draft, lang: ReplyLang, now: number): Complaint {
-  const issue = d.issue_type ?? 'other'
-  return store.createComplaint({
-    phone,
-    issue_type: issue,
-    otherIssues: d.otherIssues,
-    area: d.area,
-    street: d.street,
-    location_text: locationText(d),
-    lat: d.lat,
-    lng: d.lng,
-    duration: d.duration,
-    durationDays: d.durationDays,
-    scope: d.scope,
-    department: routeFor(issue, d.deptOverride),
-    language: lang,
-    transcript: d.transcript.join(' / '),
-    createdAt: now,
-  })
-}
-
-export type Outcome =
-  | { kind: 'reply'; reply: string; sent: number; step: string }
-  | { kind: 'repeat' }
-  | { kind: 'cap'; sent: number }
+export type { Outcome }
 
 /**
- * One incoming message, in one transaction: skip Twilio retries, reserve one
- * outgoing message from the budget, run the conversation, save. If anything
- * throws, nothing is recorded or spent.
+ * The WhatsApp adapter: turn a Twilio message into a channel-neutral one and
+ * run it through the engine. `phone` is Twilio's From ("whatsapp:+9198…"),
+ * so state stays keyed exactly as before. Replies count against the cap.
  */
 export function handleInbound(
   store: Store,
@@ -115,19 +104,17 @@ export function handleInbound(
   msg: Inbound,
   now: number,
 ): Outcome {
-  return store.transaction((): Outcome => {
-    if (messageSid && !store.markProcessed(messageSid, now)) return { kind: 'repeat' }
-    const budget = store.tryConsumeOutgoing(cap)
-    if (!budget.ok) return { kind: 'cap', sent: budget.sent }
-    const ctx: FlowContext = {
-      now,
-      file: (draft, lang) => fileComplaint(store, phone, draft, lang, now),
-      latest: () => store.latestFor(phone),
-    }
-    const turn = respond(store.getSession(phone), msg, ctx)
-    store.saveSession(phone, turn.session)
-    return { kind: 'reply', reply: turn.reply, sent: budget.sent, step: turn.session.step }
-  })
+  return converse(
+    store,
+    {
+      channel: 'whatsapp',
+      userId: phone.replace(/^whatsapp:/, ''),
+      text: msg.text,
+      location: msg.location,
+      isVoice: Boolean(msg.mediaCount && msg.mediaType?.startsWith('audio/')),
+    },
+    { now, deliveryId: messageSid, cap },
+  )
 }
 
 export function createApp(
@@ -135,6 +122,7 @@ export function createApp(
   store: Store,
   log: Logger = consoleLogger,
   clock: () => number = Date.now,
+  telegram: TelegramClient | null = null,
 ): express.Express {
   const app = express()
   app.disable('x-powered-by')
@@ -233,6 +221,8 @@ export function createApp(
     if (left <= 10) log.warn(`Only ${left} outgoing messages left of ${config.maxOutgoing}`)
     sendTwiml(res, outcome.reply)
   })
+
+  app.post('/telegram', express.json({ limit: '64kb' }), telegramRoute({ config, store, log, clock, telegram }))
 
   return app
 }

@@ -5,6 +5,7 @@
  */
 import { areaByName } from './shared/data/areas'
 import type { Dept, IssueType, Scope, Status } from './shared/types'
+import type { Channel } from './flow'
 
 export type ReplyLang = 'hinglish' | 'hi' | 'en'
 type Text = Record<ReplyLang, string>
@@ -98,23 +99,35 @@ export const M = {
 
   didntGet: (lang: ReplyLang) => pick({ hinglish: 'Samajh nahi aaya.', hi: 'समझ नहीं आया।', en: "Sorry, I didn't get that." }, lang),
 
-  askLocation: (lang: ReplyLang) =>
+  askLocation: (lang: ReplyLang, channel: Channel = 'whatsapp') =>
     pick(
-      {
-        hinglish: 'Kaunsa area aur gali? Aap WhatsApp location bhi bhej sakte hain.',
-        hi: 'कौन सा एरिया और गली? आप WhatsApp लोकेशन भी भेज सकते हैं।',
-        en: 'Which area and street? You can also send your WhatsApp location.',
-      },
+      channel === 'telegram'
+        ? {
+            hinglish: 'Kaunsa area aur gali? Aap neeche button se location bhi bhej sakte hain.',
+            hi: 'कौन सा एरिया और गली? आप नीचे बटन से लोकेशन भी भेज सकते हैं।',
+            en: 'Which area and street? You can also tap the button below to send your location.',
+          }
+        : {
+            hinglish: 'Kaunsa area aur gali? Aap WhatsApp location bhi bhej sakte hain.',
+            hi: 'कौन सा एरिया और गली? आप WhatsApp लोकेशन भी भेज सकते हैं।',
+            en: 'Which area and street? You can also send your WhatsApp location.',
+          },
       lang,
     ),
 
-  locationDontKnow: (lang: ReplyLang) =>
+  locationDontKnow: (lang: ReplyLang, channel: Channel = 'whatsapp') =>
     pick(
-      {
-        hinglish: 'Koi baat nahi. WhatsApp location bhej dijiye, ya paas ka koi landmark likhiye.',
-        hi: 'कोई बात नहीं। WhatsApp लोकेशन भेज दीजिए, या पास का कोई लैंडमार्क लिखिए।',
-        en: 'No problem. Send your WhatsApp location, or type a nearby landmark.',
-      },
+      channel === 'telegram'
+        ? {
+            hinglish: 'Koi baat nahi. Neeche button se location bhej dijiye, ya paas ka koi landmark likhiye.',
+            hi: 'कोई बात नहीं। नीचे बटन से लोकेशन भेज दीजिए, या पास का कोई लैंडमार्क लिखिए।',
+            en: 'No problem. Tap the button below to send your location, or type a nearby landmark.',
+          }
+        : {
+            hinglish: 'Koi baat nahi. WhatsApp location bhej dijiye, ya paas ka koi landmark likhiye.',
+            hi: 'कोई बात नहीं। WhatsApp लोकेशन भेज दीजिए, या पास का कोई लैंडमार्क लिखिए।',
+            en: 'No problem. Send your WhatsApp location, or type a nearby landmark.',
+          },
       lang,
     ),
 

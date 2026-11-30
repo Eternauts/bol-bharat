@@ -3,3 +3,22 @@ services:
     build: .
     ports:
       - "8080:8080"
+
+  # Optional WhatsApp channel. Not started by plain "docker compose up";
+  # run "docker compose --profile whatsapp up". Needs whatsapp-bot/.env.
+  whatsapp-bot:
+    profiles: ["whatsapp"]
+    build: ./whatsapp-bot
+    env_file:
+      - path: whatsapp-bot/.env
+        required: false
+    environment:
+      PORT: "3001"
+      DATA_DIR: /app/data
+    ports:
+      - "3001:3001"
+    volumes:
+      - whatsapp-data:/app/data
+
+volumes:
+  whatsapp-data:

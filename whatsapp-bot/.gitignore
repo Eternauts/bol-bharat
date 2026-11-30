@@ -1,0 +1,9 @@
+node_modules/
+/dist/
+/data/
+/coverage/
+*.log
+# Credentials: never commit. The repo root ignores .env* too; keep the template.
+.env
+.env.*
+!.env.example

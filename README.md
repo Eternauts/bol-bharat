@@ -134,3 +134,45 @@ gcloud run deploy bol-bharat --image REGION-docker.pkg.dev/PROJECT/bol-bharat/bo
 ```
 
 The mic needs a secure context, so use the `https://` Cloud Run URL (or `localhost`).
+
+## WhatsApp channel (optional)
+
+The same complaints can be filed by chatting on WhatsApp, through the Twilio WhatsApp Sandbox. It is a separate service in [`whatsapp-bot/`](whatsapp-bot/). The web app above is untouched and still needs no keys; **only the WhatsApp bot needs Twilio keys**.
+
+**What it does.** Write the problem the way you would tell a neighbour, in Hinglish, Hindi or English (Kannada is understood and answered in English). The bot uses the web app's extractor (copied into `whatsapp-bot/src/shared/`) and asks only for what is missing, one question per message: the area and street (or a WhatsApp location pin), how many days, and house or whole street. It reads the complaint back (*"Maine likha: Whitefield 5th Cross me 4 din se poori gali me paani nahi. BWSSB ko bhejun? Haan ya nahi likhiye."*), and on *haan* it files it with a number like `BB-2026-4517`. Send *status* to check on it later. A landmark such as *"Ram Mandir ke paas"* is kept in the address but never mistaken for an area. Danger words (fire, aag, current laga, wire gira, gas, accident) get *"Yeh khatarnaak hai. Abhi 112 par call kariye."* and end the chat. Voice notes are not transcribed yet: the bot asks for text or Wispr Flow dictation.
+
+**Join the sandbox.** From your phone, send `join <sandbox code>` to the sandbox number **+1 415 523 8886**. The code is in Twilio Console > Messaging > Try it out > Send a WhatsApp message. Then send *hi*.
+
+**Message cap.** The trial account has about 100 free messages, so the bot sends exactly one reply per incoming message, never messages anyone first, and stops replying after **80** replies in total (a warning is logged). The count is kept with the bot's state. The Twilio trial balance is the real hard limit; the in-app cap is a safety net.
+
+**State resets on redeploy.** On Cloud Run the bot keeps its state, complaints and message count in SQLite under `/tmp/data` on a single always-on instance (`--min-instances 1 --max-instances 1`). A redeploy, or Cloud Run replacing the instance, starts it empty, including the message count.
+
+**Run it locally.**
+
+```bash
+cp whatsapp-bot/.env.example whatsapp-bot/.env   # fill in TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN
+docker compose --profile whatsapp up              # web app on :8080, bot on :3001
+cd whatsapp-bot && npm install && npm test        # tests (Node 22)
+```
+
+Plain `docker compose up` still starts only the web app. Twilio can only reach a public HTTPS URL, so to chat with a local bot you need a tunnel; otherwise use the Cloud Run deployment.
+
+**Deploy to Cloud Run.** The two Twilio values live in Secret Manager as `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN`.
+
+```bash
+gcloud builds submit whatsapp-bot --tag REGION-docker.pkg.dev/PROJECT/bol-bharat/bol-bharat-whatsapp:v1
+gcloud run deploy bol-bharat-whatsapp --image REGION-docker.pkg.dev/PROJECT/bol-bharat/bol-bharat-whatsapp:v1 \
+  --region REGION --allow-unauthenticated --memory 256Mi --min-instances 1 --max-instances 1 \
+  --set-secrets TWILIO_ACCOUNT_SID=TWILIO_ACCOUNT_SID:latest,TWILIO_AUTH_TOKEN=TWILIO_AUTH_TOKEN:latest \
+  --set-env-vars DATA_DIR=/tmp/data
+gcloud run services update bol-bharat-whatsapp --region REGION \
+  --update-env-vars PUBLIC_URL=https://<service-url>/whatsapp
+```
+
+The service is public so Twilio can reach it; every request must carry a valid Twilio signature for `PUBLIC_URL`, or it gets a 403. Health check: `GET /health` (Cloud Run reserves `/healthz`; that path works locally). Then set Twilio Console > Messaging > Try it out > Send a WhatsApp message > Sandbox settings > *When a message comes in* to `https://<service-url>/whatsapp`, method POST.
+
+When the demo is over, stop the always-on instance:
+
+```bash
+gcloud run services update bol-bharat-whatsapp --region REGION --min-instances 0
+```

@@ -1,5 +1,6 @@
 // Copied from the Bol Bharat web app: src/data/areas.ts
-// Do not edit here: change the web app, then run `npm run sync-shared`.
+// FORKED for the bot: adds Chennai areas and a state for every area (blocks marked "BOT FIX").
+// The web app is unchanged. `npm run sync-shared` skips this file.
 
 /**
  * Bengaluru localities. `aliases` cover common spellings and short forms;
@@ -10,8 +11,13 @@
 export interface Area {
   name: string
   aliases: string[]
-  kn: string
+  /** BOT FIX: optional; Chennai areas have no Kannada name. */
+  kn?: string
   hi: string
+  /** BOT FIX: Tamil name. */
+  ta?: string
+  /** BOT FIX: state, KA (Bengaluru) when not set. */
+  state?: 'KA' | 'TN'
 }
 
 export const AREAS: Area[] = [
@@ -69,6 +75,54 @@ export const AREAS: Area[] = [
   { name: 'Begur', aliases: ['beguru'], kn: 'ಬೇಗೂರು', hi: 'बेगूर' },
   { name: 'Horamavu', aliases: ['horamavu agara'], kn: 'ಹೊರಮಾವು', hi: 'होरामावु' },
 ]
+
+/* ------------------------------------------------------------------ */
+/* BOT FIX: Chennai, for the Tamil Nadu flow                           */
+/* ------------------------------------------------------------------ */
+const CHENNAI: Area[] = [
+  { name: 'T Nagar', aliases: ['t nagar', 'tnagar', 'thyagaraya nagar', 'theagaraya nagar', 'தியாகராய நகர்'], hi: 'टी नगर', ta: 'தி.நகர்' },
+  { name: 'Adyar', aliases: ['adayar', 'adaiyar', 'adyaar', 'அடையார்'], hi: 'अड्यार', ta: 'அடையாறு' },
+  { name: 'Velachery', aliases: ['velacheri'], hi: 'वेलाचेरी', ta: 'வேளச்சேரி' },
+  { name: 'Anna Nagar', aliases: ['annanagar', 'anna nagar east', 'anna nagar west'], hi: 'अन्ना नगर', ta: 'அண்ணா நகர்' },
+  { name: 'Mylapore', aliases: ['mylapur', 'mailapur', 'mylai'], hi: 'मायलापुर', ta: 'மயிலாப்பூர்' },
+  { name: 'Tambaram', aliases: ['thambaram'], hi: 'ताम्बरम', ta: 'தாம்பரம்' },
+  { name: 'Guindy', aliases: ['gindy', 'kindi'], hi: 'गिंडी', ta: 'கிண்டி' },
+  { name: 'Porur', aliases: ['poruru'], hi: 'पोरूर', ta: 'போரூர்' },
+  { name: 'Kodambakkam', aliases: ['kodambakam'], hi: 'कोडम्बक्कम', ta: 'கோடம்பாக்கம்' },
+  { name: 'Saidapet', aliases: ['saidapettai', 'saidhapet'], hi: 'सैदापेट', ta: 'சைதாப்பேட்டை' },
+  { name: 'Royapettah', aliases: ['royapettai', 'rayapettah', 'royapetta'], hi: 'रोयापेट्टा', ta: 'ராயப்பேட்டை' },
+  { name: 'Egmore', aliases: ['ezhumbur', 'elumbur'], hi: 'एग्मोर', ta: 'எழும்பூர்' },
+  { name: 'Nungambakkam', aliases: ['nungambakam'], hi: 'नुंगमबक्कम', ta: 'நுங்கம்பாக்கம்' },
+  { name: 'Perambur', aliases: [], hi: 'पेरम्बूर', ta: 'பெரம்பூர்' },
+  { name: 'Ambattur', aliases: ['ambathur'], hi: 'अम्बत्तूर', ta: 'அம்பத்தூர்' },
+  { name: 'Chromepet', aliases: ['chrompet', 'kurompettai'], hi: 'क्रोमपेट', ta: 'குரோம்பேட்டை' },
+  { name: 'Sholinganallur', aliases: ['sholinganalur', 'solinganallur', 'shollinganallur'], hi: 'शोलिंगनल्लूर', ta: 'சோழிங்கநல்லூர்' },
+  { name: 'Besant Nagar', aliases: ['besantnagar'], hi: 'बेसेंट नगर', ta: 'பெசன்ட் நகர்' },
+  { name: 'Triplicane', aliases: ['thiruvallikeni', 'tiruvallikeni'], hi: 'ट्रिप्लिकेन', ta: 'திருவல்லிக்கேணி' },
+  { name: 'Kilpauk', aliases: ['kilpak', 'keelpakkam', 'kilpakkam'], hi: 'किलपॉक', ta: 'கீழ்ப்பாக்கம்' },
+  { name: 'Ashok Nagar', aliases: ['ashoknagar', 'asok nagar'], hi: 'अशोक नगर', ta: 'அசோக் நகர்' },
+  { name: 'KK Nagar', aliases: ['k k nagar', 'kalaignar karunanidhi nagar'], hi: 'केके नगर', ta: 'கே.கே. நகர்' },
+  { name: 'Vadapalani', aliases: ['vadapalni', 'vadapazhani'], hi: 'वडपलनी', ta: 'வடபழனி' },
+  { name: 'Thiruvanmiyur', aliases: ['tiruvanmiyur', 'thiruvanmiur'], hi: 'तिरुवान्मियूर', ta: 'திருவான்மியூர்' },
+  { name: 'Perungudi', aliases: [], hi: 'पेरुंगुडी', ta: 'பெருங்குடி' },
+  { name: 'Madipakkam', aliases: ['madipakam'], hi: 'मडिपक्कम', ta: 'மடிப்பாக்கம்' },
+  { name: 'Pallavaram', aliases: [], hi: 'पल्लावरम', ta: 'பல்லாவரம்' },
+  { name: 'Avadi', aliases: ['aavadi'], hi: 'आवडी', ta: 'ஆவடி' },
+  { name: 'Royapuram', aliases: ['rayapuram'], hi: 'रोयापुरम', ta: 'ராயபுரம்' },
+  { name: 'Mogappair', aliases: ['mugappair', 'mogappair east', 'mogappair west'], hi: 'मोगप्पैर', ta: 'முகப்பேர்' },
+  { name: 'Kolathur', aliases: ['kolattur', 'kolathoor'], hi: 'कोलथुर', ta: 'கொளத்தூர்' },
+  { name: 'Valasaravakkam', aliases: ['valasaravakam'], hi: 'वलसरवक्कम', ta: 'வளசரவாக்கம்' },
+  { name: 'Medavakkam', aliases: ['medavakam'], hi: 'मेडवक्कम', ta: 'மேடவாக்கம்' },
+  { name: 'Alwarpet', aliases: ['alwarpettai', 'azhwarpet'], hi: 'अलवरपेट', ta: 'ஆழ்வார்பேட்டை' },
+  { name: 'Teynampet', aliases: ['teynampettai', 'thenampet'], hi: 'तेनाम्पेट', ta: 'தேனாம்பேட்டை' },
+  { name: 'Washermanpet', aliases: ['washermenpet', 'vannarapettai'], hi: 'वाशरमैनपेट', ta: 'வண்ணாரப்பேட்டை' },
+  { name: 'Pallikaranai', aliases: ['pallikarani'], hi: 'पल्लिकरणै', ta: 'பள்ளிக்கரணை' },
+  { name: 'Thoraipakkam', aliases: ['thoraipakam', 'thuraipakkam'], hi: 'थोरैपक्कम', ta: 'துரைப்பாக்கம்' },
+  { name: 'Virugambakkam', aliases: ['virugambakam'], hi: 'विरुगम्बक्कम', ta: 'விருகம்பாக்கம்' },
+  { name: 'Nandanam', aliases: [], hi: 'नंदनम', ta: 'நந்தனம்' },
+  { name: 'Kotturpuram', aliases: [], hi: 'कोट्टूरपुरम', ta: 'கோட்டூர்புரம்' },
+].map((a) => ({ ...a, state: 'TN' as const }))
+AREAS.push(...CHENNAI)
 
 export function areaByName(name: string | null | undefined): Area | undefined {
   if (!name) return undefined

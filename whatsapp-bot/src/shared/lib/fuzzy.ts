@@ -1,6 +1,6 @@
 // Copied from the Bol Bharat web app: src/lib/fuzzy.ts
-// FORKED for the WhatsApp bot: adds landmark-safe area matching (blocks marked
-// "BOT FIX"). The web app is unchanged. `npm run sync-shared` skips this file.
+// FORKED for the bot: adds landmark-safe area matching and per-state area lists (blocks marked "BOT FIX").
+// The web app is unchanged. `npm run sync-shared` skips this file.
 
 import { AREAS, type Area } from '../data/areas'
 import { AREA_STOPWORDS, ISSUE_KEYWORDS } from '../data/keywords'
@@ -151,7 +151,7 @@ interface AliasKey {
 const DROPPABLE_SUFFIXES = ['nagara', 'nagar', 'puram', 'pura', 'pur', 'layout', 'town', 'garden']
 
 const ALIAS_KEYS: AliasKey[] = AREAS.flatMap((area) => {
-  const names = [area.name, ...area.aliases, area.kn, area.hi]
+  const names = [area.name, ...area.aliases, area.kn, area.hi, area.ta].filter((n): n is string => Boolean(n)) // BOT FIX
   const keys: AliasKey[] = names.map((n) => {
     const toks = tokenize(n).raw
     return { area, ph: toks.map(phonetic).join(''), words: Math.max(1, toks.length), penalty: 0 }
@@ -182,6 +182,21 @@ function acceptLimit(len: number): number {
   if (len <= 5) return 0.2
   return 0.3
 }
+
+/* BOT FIX: area lists per state. Bengaluru (KA) unless a caller scopes it. */
+let areaScope: 'KA' | 'TN' = 'KA'
+/** Run `fn` with area matching limited to one state's areas. */
+export function withAreaScope<T>(state: 'KA' | 'TN', fn: () => T): T {
+  const before = areaScope
+  areaScope = state
+  try {
+    return fn()
+  } finally {
+    areaScope = before
+  }
+}
+/** Tamil locative endings glued onto names: "Adyaril", "Velacherila". */
+const TAMIL_SUFFIXES = ['il', 'ile', 'la', 'le', 'ula', 'ule']
 
 /** Two areas closer than this are ambiguous: ask "Pehla ya doosra?". */
 export const AMBIGUITY_GAP = 0.08
@@ -291,6 +306,7 @@ export function matchArea(input: string | Tokens): AreaMatch {
   const inLandmark = t.ph.map((_, j) => landmarks.some(([s, e]) => j >= s && j < e))
 
   for (const key of ALIAS_KEYS) {
+    if ((key.area.state ?? 'KA') !== areaScope) continue // BOT FIX: this state's areas only
     const limit = acceptLimit(key.ph.length)
     const minW = Math.max(1, key.words - 1)
     const maxW = key.words + 1
@@ -304,7 +320,7 @@ export function matchArea(input: string | Tokens): AreaMatch {
         if (w > 1 && (STOP.has(slice[0]) || STOP.has(slice[w - 1]))) continue
         const variants = [slice.join('')]
         if (w === 1) {
-          for (const suf of SUFFIXES) {
+          for (const suf of areaScope === 'TN' ? [...SUFFIXES, ...TAMIL_SUFFIXES] : SUFFIXES) { // BOT FIX
             const p = phonetic(rawSlice[0])
             const ps = phonetic(suf)
             if (p.endsWith(ps) && p.length - ps.length >= 4) variants.push(p.slice(0, p.length - ps.length))

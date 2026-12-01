@@ -26,7 +26,13 @@ const baseConfig = (over: Partial<Config> = {}): Config => ({
 
 let servers: Server[] = []
 afterEach(async () => {
-  await Promise.all(servers.map((s) => new Promise((r) => s.close(r))))
+  // Drop kept-alive sockets so the next test's fetch never reuses a closed one.
+  await Promise.all(
+    servers.map((s) => {
+      s.closeAllConnections()
+      return new Promise((r) => s.close(r))
+    }),
+  )
   servers = []
 })
 

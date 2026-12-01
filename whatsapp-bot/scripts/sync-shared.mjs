@@ -14,9 +14,9 @@ import { fileURLToPath } from 'node:url'
 export const SHARED_FILES = [
   { file: 'types.ts' },
   { file: 'lib/extract.ts' },
-  { file: 'lib/fuzzy.ts', fork: true },
-  { file: 'lib/translit.ts' },
-  { file: 'data/areas.ts' },
+  { file: 'lib/fuzzy.ts', fork: 'adds landmark-safe area matching and per-state area lists' },
+  { file: 'lib/translit.ts', fork: 'adds Tamil script' },
+  { file: 'data/areas.ts', fork: 'adds Chennai areas and a state for every area' },
   { file: 'data/keywords.ts' },
   { file: 'data/routing.ts' },
 ]
@@ -24,9 +24,10 @@ export const SHARED_FILES = [
 export function header(file, fork) {
   const lines = [`// Copied from the Bol Bharat web app: src/${file}`]
   if (fork) {
+    const reason = SHARED_FILES.find((f) => f.file === file)?.fork ?? 'bot-only changes'
     lines.push(
-      '// FORKED for the WhatsApp bot: adds landmark-safe area matching (blocks marked',
-      '// "BOT FIX"). The web app is unchanged. `npm run sync-shared` skips this file.',
+      `// FORKED for the bot: ${reason} (blocks marked "BOT FIX").`,
+      '// The web app is unchanged. `npm run sync-shared` skips this file.',
     )
   } else {
     lines.push('// Do not edit here: change the web app, then run `npm run sync-shared`.')
@@ -79,5 +80,5 @@ if (check) {
     console.error('Run "npm run sync-shared" to refresh the copies.')
     process.exit(1)
   }
-  console.log(`shared files match the web app (${SHARED_FILES.length}, 1 forked)`)
+  console.log(`shared files match the web app (${SHARED_FILES.length}, ${SHARED_FILES.filter((f) => f.fork).length} forked)`)
 }

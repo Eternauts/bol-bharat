@@ -6,7 +6,7 @@ import { SHARED_FILES, header } from '../scripts/sync-shared.mjs'
 
 const webSrc = join(import.meta.dirname, '..', '..', 'src')
 const shared = join(import.meta.dirname, '..', 'src', 'shared')
-const files = SHARED_FILES as { file: string; fork?: boolean }[]
+const files = SHARED_FILES as { file: string; fork?: string }[]
 
 describe.skipIf(!existsSync(webSrc))('copies of the web app', () => {
   it.each(files.filter((f) => !f.fork).map((f) => f.file))('%s is the web file plus a "copied from" header', (file) => {
@@ -16,10 +16,10 @@ describe.skipIf(!existsSync(webSrc))('copies of the web app', () => {
     )
   })
 
-  it('fuzzy.ts is a marked fork; the web app keeps its original', () => {
-    const fork = readFileSync(join(shared, 'lib/fuzzy.ts'), 'utf8')
-    const web = readFileSync(join(webSrc, 'lib/fuzzy.ts'), 'utf8')
-    expect(fork.startsWith(header('lib/fuzzy.ts', true))).toBe(true)
+  it.each(files.filter((f) => f.fork).map((f) => f.file))('%s is a marked fork; the web app keeps its original', (file) => {
+    const fork = readFileSync(join(shared, file), 'utf8')
+    const web = readFileSync(join(webSrc, file), 'utf8')
+    expect(fork.startsWith(header(file, true))).toBe(true)
     expect(fork).toContain('BOT FIX')
     expect(web).not.toContain('BOT FIX')
   })

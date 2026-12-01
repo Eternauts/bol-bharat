@@ -1,5 +1,6 @@
 // Copied from the Bol Bharat web app: src/lib/translit.ts
-// Do not edit here: change the web app, then run `npm run sync-shared`.
+// FORKED for the bot: adds Tamil script (blocks marked "BOT FIX").
+// The web app is unchanged. `npm run sync-shared` skips this file.
 
 /**
  * Rough Devanagari and Kannada to Latin transliteration.
@@ -15,6 +16,8 @@
 
 const DEVA = 0x0900
 const KAN = 0x0c80
+// BOT FIX: Tamil uses the same internal layout (க 0x15, ட 0x1f, ழ 0x34, pulli 0x4d...).
+const TAM = 0x0b80
 
 const CONSONANTS: Record<number, string> = {
   0x15: 'k', 0x16: 'kh', 0x17: 'g', 0x18: 'gh', 0x19: 'n',
@@ -47,7 +50,7 @@ const CANDRABINDU = 0x01
 const VISARGA = 0x03
 const NUKTA = 0x3c
 
-type Script = 'deva' | 'kan'
+type Script = 'deva' | 'kan' | 'tam' // BOT FIX: tam
 
 interface Syllable {
   c: string
@@ -56,7 +59,7 @@ interface Syllable {
   coda: string
 }
 
-const INDIC = /[ऀ-ॿಀ-೿]/
+const INDIC = /[ऀ-ॿಀ-೿஀-௿]/ // BOT FIX: + Tamil
 
 export function hasIndicScript(text: string): boolean {
   return INDIC.test(text)
@@ -79,12 +82,13 @@ export function transliterate(input: string): string {
     let base = -1
     if (cp >= 0x0900 && cp <= 0x097f) base = DEVA
     else if (cp >= 0x0c80 && cp <= 0x0cff) base = KAN
+    else if (cp >= 0x0b80 && cp <= 0x0bff) base = TAM // BOT FIX
     if (base < 0) {
       flush()
       out += ch
       continue
     }
-    const sc: Script = base === DEVA ? 'deva' : 'kan'
+    const sc: Script = base === DEVA ? 'deva' : base === TAM ? 'tam' : 'kan' // BOT FIX
     if (word.length && sc !== script) flush()
     script = sc
     const off = cp - base

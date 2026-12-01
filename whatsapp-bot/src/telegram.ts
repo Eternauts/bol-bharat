@@ -4,9 +4,10 @@
  * sendMessage call to that chat. Same engine and conversation as WhatsApp.
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { request } from 'node:https'
 import type { Request as ExpressRequest, Response as ExpressResponse } from 'express'
 import { converse, userKey, type Outcome } from './engine'
-import { M, type ReplyLang } from './messages'
+import { M, type Option, type ReplyLang } from './messages'
 import type { Config, Logger } from './server'
 import type { Store } from './store'
 
@@ -33,29 +34,77 @@ export interface TelegramClient {
   sendMessage(chatId: number, text: string, replyMarkup?: ReplyMarkup): Promise<void>
 }
 
-/** Calls the Bot API. Errors never contain the token. */
-export function telegramClient(token: string, fetchImpl: typeof fetch = fetch, timeoutMs = 10_000): TelegramClient {
+/**
+ * POST JSON over a fresh HTTPS connection. No keep-alive on purpose: Cloud Run
+ * pauses the instance between requests, and a pooled socket that went stale in
+ * the pause can hang the next send until it times out.
+ */
+function postFresh(url: string, body: string, timeoutMs: number): Promise<{ status: number; json: unknown }> {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      url,
+      { method: 'POST', agent: false, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } },
+      (res) => {
+        let data = ''
+        res.setEncoding('utf8')
+        res.on('data', (chunk: string) => (data += chunk))
+        res.on('end', () => {
+          clearTimeout(timer)
+          let json: unknown = null
+          try {
+            json = JSON.parse(data)
+          } catch {
+            // Not JSON.
+          }
+          resolve({ status: res.statusCode ?? 0, json })
+        })
+      },
+    )
+    const timer = setTimeout(() => req.destroy(new Error('The operation was aborted due to timeout')), timeoutMs)
+    req.on('error', (err) => {
+      clearTimeout(timer)
+      reject(err)
+    })
+    req.end(body)
+  })
+}
+
+/**
+ * Calls the Bot API. A send that fails before any answer (timeout, dropped
+ * connection) is tried once more. Errors never contain the token.
+ */
+export function telegramClient(token: string, fetchImpl?: typeof fetch, timeoutMs = 6_000): TelegramClient {
   const scrub = (s: string) => s.split(token).join('<token>')
+  const url = `https://api.telegram.org/bot${token}/sendMessage`
+  const send = async (body: string): Promise<{ status: number; json: unknown }> => {
+    if (!fetchImpl) return postFresh(url, body, timeoutMs)
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    let json: unknown = null
+    try {
+      json = await res.json()
+    } catch {
+      // No JSON body.
+    }
+    return { status: res.status, json }
+  }
   return {
     async sendMessage(chatId, text, replyMarkup) {
-      let res: Awaited<ReturnType<typeof fetch>>
-      try {
-        res = await fetchImpl(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ chat_id: chatId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
-          signal: AbortSignal.timeout(timeoutMs),
-        })
-      } catch (err) {
-        throw new Error(scrub(`sendMessage request failed: ${err instanceof Error ? err.message : String(err)}`))
-      }
-      if (!res.ok) {
-        let description = ''
+      const body = JSON.stringify({ chat_id: chatId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) })
+      let res: { status: number; json: unknown } | null = null
+      for (let attempt = 1; !res; attempt++) {
         try {
-          description = String(((await res.json()) as { description?: string }).description ?? '')
-        } catch {
-          // No JSON body.
+          res = await send(body)
+        } catch (err) {
+          if (attempt >= 2) throw new Error(scrub(`sendMessage request failed: ${err instanceof Error ? err.message : String(err)}`))
         }
+      }
+      if (res.status < 200 || res.status >= 300) {
+        const description = String((res.json as { description?: string } | null)?.description ?? '')
         throw new Error(scrub(`sendMessage failed: HTTP ${res.status} ${description}`.trim()))
       }
     },
@@ -105,11 +154,23 @@ function commandText(text: string): string {
   return m ? `/${m[1].toLowerCase()}` : text
 }
 
-/** The location button goes with the location question, and is taken away after. */
-function markupFor(outcome: Extract<Outcome, { kind: 'reply' }>): ReplyMarkup | undefined {
-  if (outcome.step === 'location') return LOCATION_KEYBOARD
-  if (outcome.prevStep === 'location') return REMOVE_KEYBOARD
-  return undefined
+/**
+ * The reply's options as a one-time keyboard: short labels two or three to a
+ * row, long ones one to a row. "📍 Location" buttons share the phone's location.
+ */
+export function keyboardFor(options: Option[]): ReplyMarkup {
+  const perRow = options.some((o) => [...o.label].length > 18) ? 1 : options.length >= 5 ? 3 : 2
+  const rows: { text: string; request_location?: boolean }[][] = []
+  options.forEach((o, i) => {
+    if (i % perRow === 0) rows.push([])
+    rows[rows.length - 1].push(o.location ? { text: o.label, request_location: true } : { text: o.label })
+  })
+  return { keyboard: rows, one_time_keyboard: true, resize_keyboard: true }
+}
+
+/** Every reply carries the buttons for what comes next, or clears the old ones. */
+function markupFor(outcome: Extract<Outcome, { kind: 'reply' }>): ReplyMarkup {
+  return outcome.options?.length ? keyboardFor(outcome.options) : REMOVE_KEYBOARD
 }
 
 export interface TelegramDeps {

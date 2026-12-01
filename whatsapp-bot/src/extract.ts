@@ -4,16 +4,32 @@
  * The heavy lifting is the web app's rule-based extractor, copied into
  * ./shared (see shared/README.md) so both channels understand the same
  * Hinglish, Hindi, Kannada and English. The copy of fuzzy.ts carries the
- * landmark fix ("Ram Mandir" is not Ramamurthy Nagar). This file adds what a
- * chat needs: landmark text, yes/no, greetings, status and reply language.
+ * landmark fix ("Ram Mandir" is not Ramamurthy Nagar) and per-state area
+ * lists (Bengaluru, Chennai). Tamil and Tanglish are mapped to words the
+ * extractor knows first (lang/tamil.ts). This file adds what a chat needs:
+ * landmark text, yes/no, greetings, status and reply language.
  */
-import { detectLanguage, extract as sharedExtract, isTrackIntent, yesNo } from './shared/lib/extract'
-import { landmarkSpans, tokenize } from './shared/lib/fuzzy'
+import {
+  detectEmergency as sharedDetectEmergency,
+  detectLanguage,
+  extract as sharedExtract,
+  isDontKnow as sharedIsDontKnow,
+  isTrackIntent,
+  whichField as sharedWhichField,
+  yesNo,
+} from './shared/lib/extract'
+import { landmarkSpans, tokenize, withAreaScope } from './shared/lib/fuzzy'
 import type { Extraction } from './shared/types'
+import { hasTamilScript, normaliseTamil } from './lang/tamil'
 import type { ReplyLang } from './messages'
+import { areaScopeOf, type StateCode } from './regions'
 
-export { detectEmergency, isDontKnow, parseDuration, parseScope, whichField } from './shared/lib/extract'
+export { parseDuration, parseScope } from './shared/lib/extract'
 export { routeFor } from './shared/data/routing'
+
+export const detectEmergency = (text: string) => sharedDetectEmergency(normaliseTamil(text))
+export const isDontKnow = (text: string) => sharedIsDontKnow(normaliseTamil(text))
+export const whichField = (text: string) => sharedWhichField(normaliseTamil(text))
 
 /** Area matches closer than this are taken as given; up to 0.2 we ask first. */
 export const CONFIDENT_DISTANCE = 0.1
@@ -43,12 +59,18 @@ export function landmarkText(text: string): string | null {
   return spans.map(([s, e]) => words.slice(s, e).join(' ')).join(', ')
 }
 
-/** The shared extractor, with any landmark added to location_text. */
-export function extract(text: string): BotExtraction {
-  const ex = sharedExtract(text)
-  const landmark = landmarkText(text)
+/**
+ * The shared extractor, with Tamil understood, areas from the user's state,
+ * and any landmark added to location_text.
+ */
+export function extract(text: string, state: StateCode = 'KA'): BotExtraction {
+  const normal = normaliseTamil(text)
+  const ex = withAreaScope(areaScopeOf(state), () => sharedExtract(normal))
+  const landmark = landmarkText(normal)
   const location_text = landmark ? [ex.location_text, landmark].filter(Boolean).join(', ') : ex.location_text
-  return { ...ex, location_text, landmark }
+  // "Mere ghar ke paas" is a place (near my house), not "only my house".
+  const scope = ex.scope === 'house' && landmark && /\b(?:ghar|mera ghar|mane|veedu|house|home)\b/i.test(landmark) ? null : ex.scope
+  return { ...ex, location_text, landmark, scope }
 }
 
 const DEVANAGARI_DIGITS = '०१२३४५६७८९'
@@ -87,14 +109,16 @@ export function answerYesNo(text: string): 'yes' | 'no' | null {
   const n = parseChoice(text, 2)
   if (n === 1) return 'yes'
   if (n === 2) return 'no'
-  return yesNo(text)
+  if (text === '__yes') return 'yes'
+  if (text === '__no') return 'no'
+  return yesNo(normaliseTamil(text))
 }
 
 const GREETINGS = new Set([
   'hi', 'hii', 'hiii', 'hello', 'helo', 'hey', 'heyy', 'hlo', 'namaste', 'namaskar', 'namaskara',
   'namaskaram', 'pranam', 'start', 'good', 'morning', 'afternoon', 'evening', 'ji', 'sir', 'madam',
   'bol', 'bharat', 'there', 'help', 'madad', 'menu', 'नमस्ते', 'नमस्कार', 'प्रणाम', 'हेलो', 'हाय',
-  'मदद', 'ನಮಸ್ಕಾರ',
+  'मदद', 'ನಮಸ್ಕಾರ', 'வணக்கம்', 'vanakkam', 'vanakam',
 ])
 
 /** "Hi", "Namaste ji", "help": a greeting or a call for help, nothing else. */
@@ -106,7 +130,7 @@ export function isGreeting(text: string): boolean {
 
 /** "status", "meri complaint ka kya hua?". */
 export function isStatusRequest(text: string): boolean {
-  return isTrackIntent(text)
+  return isTrackIntent(normaliseTamil(text))
 }
 
 /**
@@ -115,7 +139,15 @@ export function isStatusRequest(text: string): boolean {
  * "Whitefield") keep the current language, and an answer mid-conversation
  * ("Kaggadasapura main road") needs two telling words to switch it.
  */
-export function replyLanguage(text: string, current: ReplyLang, midConversation = false): ReplyLang {
+export function replyLanguage(text: string, current: ReplyLang, midConversation = false, chosen = false): ReplyLang {
+  // Someone who picked a language keeps it; only writing in another script switches.
+  if (chosen) {
+    if (hasTamilScript(text)) return 'ta'
+    if (/[ಀ-೿]/.test(text)) return 'kn'
+    if (/[ऀ-ॿ]/.test(text)) return 'hi'
+    return current
+  }
+  if (hasTamilScript(text)) return words(text).length >= 3 ? 'en' : current
   const { lang, strength } = detectLanguage(text)
   if (lang === 'hi') return 'hi'
   if (strength < (midConversation ? 2 : 1) || words(text).length < 3) return current

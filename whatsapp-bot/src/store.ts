@@ -11,7 +11,7 @@ import { dirname } from 'node:path'
 import Database from 'better-sqlite3'
 import type { Session } from './flow'
 import type { ReplyLang } from './messages'
-import type { Dept, IssueType, Scope, Status } from './shared/types'
+import type { IssueType, Scope, Status } from './shared/types'
 
 /** The sandbox account has about 100 free messages; keep a safety margin. */
 export const HARD_CAP = 80
@@ -35,7 +35,8 @@ export interface Complaint {
   duration: string | null
   durationDays: number | null
   scope: Scope | null
-  department: Dept
+  /** Department code, e.g. BWSSB, TNPDCL (see regions.ts). */
+  department: string
   language: ReplyLang
   transcript: string
   createdAt: number
